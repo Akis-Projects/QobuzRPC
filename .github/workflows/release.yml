@@ -1,0 +1,96 @@
+name: release
+
+# Builds and publishes a GitHub release when a push to main ends with a
+# commit named "chore: bump to X.Y.Z", where X.Y.Z is the new version of the
+# app itself in Cargo.toml and is higher than the one before the push.
+#
+# Everything that compiles runs on windows-latest. The app is Windows-only,
+# and building it on Linux fails on the gtk/atk system libraries (tray-icon),
+# so no job here runs cargo on ubuntu.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.v.outputs.release }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: v
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -u
+          pkg_version() { awk -F'"' '/^\[package\]/{p=1;next} /^\[/{p=0} p && /^version[ ]*=/{print $2; exit}'; }
+          skip() { echo "not releasing: $1"; echo "release=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          subject=$(printf '%s\n' "$MSG" | head -n1)
+          re='^chore: bump to v?([0-9]+\.[0-9]+\.[0-9]+)$'
+          [[ $subject =~ $re ]] || skip "commit is not a version bump"
+          bump=${BASH_REMATCH[1]}
+
+          new=$(pkg_version < Cargo.toml)
+          [ "$new" = "$bump" ] || skip "commit says $bump but the app version in Cargo.toml is $new"
+
+          prev=0.0.0
+          if [ "${BEFORE//0/}" != "" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            prev=$(git show "$BEFORE:Cargo.toml" | pkg_version)
+          fi
+          [ "$new" != "$prev" ] || skip "app version is still $prev"
+          [ "$(printf '%s\n%s\n' "$prev" "$new" | sort -V | tail -n1)" = "$new" ] || skip "$new is not higher than $prev"
+          ! git rev-parse -q --verify "refs/tags/v$new" >/dev/null || skip "tag v$new already exists"
+
+          echo "releasing $new (was $prev)"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$new" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: build
+        run: cargo build --release --locked
+
+      - name: package
+        shell: pwsh
+        run: |
+          $name = "qobuz-rpc-v$env:VERSION-windows-x86_64"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item target/release/qobuz-rpc.exe, LICENSE, README.md $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
+
+      - name: publish
+        shell: bash
+        run: |
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --generate-notes \
+            "qobuz-rpc-v$VERSION-windows-x86_64.zip" \
+            "qobuz-rpc-v$VERSION-windows-x86_64.zip.sha256"
