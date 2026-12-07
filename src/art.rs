@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use ureq::Agent;
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 const CAPACITY: usize = 256;
 
@@ -22,6 +23,12 @@ impl ArtLookup {
     pub fn new() -> Self {
         let agent: Agent = Agent::config_builder()
             .timeout_global(Some(Duration::from_millis(2500)))
+            .tls_config(
+                TlsConfig::builder()
+                    .provider(TlsProvider::NativeTls)
+                    .root_certs(RootCerts::PlatformVerifier)
+                    .build(),
+            )
             .build()
             .into();
         Self {
