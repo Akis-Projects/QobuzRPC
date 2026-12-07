@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+mod window;
 mod windows;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -7,12 +7,14 @@ use windows::Media::Control::{
 };
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
+use super::window::Scraper;
 use super::{PlayState, Session};
 
 const EPOCH_OFFSET_TICKS: i64 = 116_444_736_000_000_000;
 
 pub struct Backend {
     manager: Option<Manager>,
+    scraper: Scraper,
 }
 
 impl Backend {
@@ -22,10 +24,19 @@ impl Backend {
         }
         Self {
             manager: request_manager(),
+            scraper: Scraper::default(),
         }
     }
 
     pub fn poll(&mut self) -> Vec<Session> {
+        let mut sessions = self.media_sessions();
+        if !sessions.iter().any(|s| s.tag.contains("qobuz")) {
+            sessions.extend(self.scraper.read());
+        }
+        sessions
+    }
+
+    fn media_sessions(&mut self) -> Vec<Session> {
         if self.manager.is_none() {
             self.manager = request_manager();
         }

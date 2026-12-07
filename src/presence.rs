@@ -118,16 +118,23 @@ fn run(config: Arc<Mutex<Config>>, shared: Arc<Mutex<Shared>>, rx: mpsc::Receive
             output.clear();
             link = Some(Link::NoAppId);
         } else if let Some(session) = playing {
-            let thumb = if cfg.thumbnail {
-                session.art.clone().or_else(|| {
-                    (!session.title.is_empty() && !session.artist.is_empty())
-                        .then(|| art.find(&session.artist, &session.title))
-                        .flatten()
-                })
-            } else {
-                None
-            };
-            match output.publish(&app_id, &cfg, session, thumb.as_deref()) {
+            let mut session = session.clone();
+            let incomplete = session.album.is_empty() || session.length.is_none();
+            let wanted = incomplete || (cfg.thumbnail && session.art.is_none());
+            let found = (wanted && !session.artist.is_empty())
+                .then(|| art.find(&session.artist, &session.title))
+                .flatten();
+            if let Some(track) = &found {
+                if session.album.is_empty() {
+                    session.album = track.album.clone();
+                }
+                session.length = session.length.or(track.length);
+            }
+            let thumb = cfg
+                .thumbnail
+                .then(|| session.art.clone().or_else(|| found.and_then(|t| t.cover)))
+                .flatten();
+            match output.publish(&app_id, &cfg, &session, thumb.as_deref()) {
                 Ok(()) => {
                     showing = true;
                     link = Some(Link::Connected);

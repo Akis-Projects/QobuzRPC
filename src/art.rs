@@ -6,9 +6,16 @@ use ureq::Agent;
 
 const CAPACITY: usize = 256;
 
+#[derive(Clone)]
+pub struct Track {
+    pub cover: Option<String>,
+    pub album: String,
+    pub length: Option<Duration>,
+}
+
 pub struct ArtLookup {
     agent: Agent,
-    cache: HashMap<String, Option<String>>,
+    cache: HashMap<String, Option<Track>>,
 }
 
 impl ArtLookup {
@@ -23,7 +30,7 @@ impl ArtLookup {
         }
     }
 
-    pub fn find(&mut self, artist: &str, title: &str) -> Option<String> {
+    pub fn find(&mut self, artist: &str, title: &str) -> Option<Track> {
         let key = format!("{artist}\u{1}{title}");
         if let Some(hit) = self.cache.get(&key) {
             return hit.clone();
@@ -38,7 +45,7 @@ impl ArtLookup {
         found
     }
 
-    fn search(&self, query: &str) -> Option<String> {
+    fn search(&self, query: &str) -> Option<Track> {
         let mut response = self
             .agent
             .get("https://api.deezer.com/search")
@@ -47,9 +54,17 @@ impl ArtLookup {
             .call()
             .ok()?;
         let body: Value = response.body_mut().read_json().ok()?;
-        body["data"][0]["album"]["cover_xl"]
-            .as_str()
-            .filter(|u| u.starts_with("http"))
-            .map(str::to_owned)
+        let hit = body["data"].get(0)?;
+        Some(Track {
+            cover: hit["album"]["cover_xl"]
+                .as_str()
+                .filter(|u| u.starts_with("http"))
+                .map(str::to_owned),
+            album: hit["album"]["title"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            length: hit["duration"].as_u64().map(Duration::from_secs),
+        })
     }
 }
