@@ -11,6 +11,7 @@ use eframe::egui::{
     Stroke, StrokeKind, TextEdit, Ui, ViewportCommand, pos2, vec2,
 };
 
+use crate::autostart;
 use crate::config::Config;
 use crate::media::PlayState;
 use crate::presence::{Handle, Link};
@@ -23,6 +24,8 @@ pub struct App {
     config: Arc<Mutex<Config>>,
     presence: Arc<Handle>,
     has_tray: bool,
+    autostart: bool,
+    hide_pending: bool,
 }
 
 impl App {
@@ -31,6 +34,7 @@ impl App {
         config: Arc<Mutex<Config>>,
         presence: Arc<Handle>,
         has_tray: bool,
+        start_hidden: bool,
     ) -> Self {
         egui_extras::install_image_loaders(ctx);
         theme::install(ctx);
@@ -38,6 +42,8 @@ impl App {
             config,
             presence,
             has_tray,
+            autostart: autostart::enabled(),
+            hide_pending: start_hidden && has_tray,
         }
     }
 }
@@ -83,6 +89,13 @@ fn toggle_row(ui: &mut Ui, icon: Icon, text: &str, on: &mut bool) {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.hide_pending {
+            if ctx.cumulative_pass_nr() > 0 {
+                ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+                self.hide_pending = false;
+            }
+            ctx.request_repaint();
+        }
         if ctx.input(|i| i.viewport().close_requested()) && self.has_tray {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
@@ -187,6 +200,17 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
                 toggle_row(ui, Icon::AudioLines, "Rich Presence", &mut cfg.enabled);
+                let mut start_with_windows = self.autostart;
+                toggle_row(
+                    ui,
+                    Icon::Power,
+                    "Start with Windows",
+                    &mut start_with_windows,
+                );
+                if start_with_windows != self.autostart {
+                    autostart::set(start_with_windows);
+                    self.autostart = autostart::enabled();
+                }
                 ui.add_space(10.0);
                 label(ui, "SHOW");
                 toggle_row(ui, Icon::Image, "Thumbnail", &mut cfg.thumbnail);

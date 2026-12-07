@@ -1,17 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod art;
+mod autostart;
 mod config;
 mod media;
 mod presence;
 mod tray;
 mod ui;
 
+use std::env;
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{IconData, ViewportBuilder, ViewportCommand};
 
-const WINDOW_SIZE: [f32; 2] = [360.0, 462.0];
+const WINDOW_SIZE: [f32; 2] = [360.0, 506.0];
 
 fn window_icon() -> Option<IconData> {
     let rgba = image::load_from_memory(include_bytes!("../assets/icon.png"))
@@ -50,6 +52,8 @@ impl eframe::App for Shell {
 
 fn main() -> eframe::Result {
     let config = Arc::new(Mutex::new(config::Config::load()));
+    autostart::refresh();
+    let hidden = env::args().any(|arg| arg == autostart::HIDDEN_FLAG);
     let presence = Arc::new(presence::spawn(config.clone()));
 
     let mut viewport = ViewportBuilder::default()
@@ -85,7 +89,7 @@ fn main() -> eframe::Result {
                     std::process::exit(0);
                 },
             );
-            let app = ui::App::new(&ctx, config, presence, tray.is_some());
+            let app = ui::App::new(&ctx, config, presence, tray.is_some(), hidden);
             Ok(Box::new(Shell { app, _tray: tray }))
         }),
     )

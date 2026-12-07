@@ -32,6 +32,7 @@ icons! {
     User => "user",
     Disc => "disc",
     Timer => "timer",
+    Power => "power",
 }
 
 fn prepared(icon: Icon) -> Arc<[u8]> {
