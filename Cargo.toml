@@ -9,7 +9,7 @@ license = "GPL-3.0-only"
 [dependencies]
 dirs = "7"
 discord-rich-presence = "1.1"
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard"] }
 egui_extras = { version = "0.38", features = ["svg"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
