@@ -75,16 +75,6 @@ jobs:
       - name: build
         run: cargo build --release --locked
 
-      - name: package
-        shell: pwsh
-        run: |
-          $name = "qobuz-rpc-v$env:VERSION-windows-x86_64"
-          New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/release/qobuz-rpc.exe, LICENSE, README.md $name
-          Compress-Archive -Path $name -DestinationPath "$name.zip"
-          $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
-
       - name: publish
         shell: bash
         run: |
@@ -92,5 +82,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "v$VERSION" \
             --generate-notes \
-            "qobuz-rpc-v$VERSION-windows-x86_64.zip" \
-            "qobuz-rpc-v$VERSION-windows-x86_64.zip.sha256"
+            target/release/qobuz-rpc.exe
